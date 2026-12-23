@@ -1058,8 +1058,15 @@ function mqtt(url,topic,onUp,onMsg){
   s.onclose=()=>{if(w!==s)return;up=false;if(!dead){setTimeout(open,back);back=Math.min(15000,back*2)}};s.onerror=()=>{}};
  open();tm=setInterval(()=>{if(up)try{w.send(new Uint8Array([0xc0,0]))}catch(e){}},25000);
  return{pub(t,m){if(up&&w.readyState===1)try{w.send(pk(0x30,[...str(t),...te.encode(m)]))}catch(e){}},close(){dead=true;clearInterval(tm);setTimeout(()=>{try{w.close()}catch(e){}},300)}}}
+/* przekaźnik na tym samym adresie co gra: działa tam, gdzie sieć blokuje publiczne serwery */
+function relay(code,role,okMq,onUp,onMsg){
+ const url='api/t?c='+code+'&r='+role;let cur='',up=false,dead=false,busy=false,again=false,tm=0,bad=0;
+ const go=async()=>{clearTimeout(tm);if(busy){again=true;return}busy=true;again=false;let f=false;
+  try{const ab=new AbortController(),to=setTimeout(()=>ab.abort(),6000),x=await fetch(url,{method:'POST',body:cur,headers:{'Content-Type':'text/plain'},cache:'no-store',signal:ab.signal});if(!x.ok)throw 0;const m=await x.json();clearTimeout(to);bad=0;if(!dead){if(!up){up=true;onUp()}if(m.i)onMsg(m)}}catch(e){f=true;bad++}
+  busy=false;if(dead&&!again)return;tm=setTimeout(go,again?0:f?Math.min(8000,500*2**bad):okMq()?2000:500)};
+ go();return{pub(t,m){cur=m;if(!dead)go()},close(){dead=true;if(busy)again=true;else{clearTimeout(tm);go()}}}}
 const webRoom={peers:()=>[],presence:()=>Promise.resolve(),onPeers(){},onConnection(){},join:(name,host)=>new Promise((ok,no)=>{
- const base='krucze21/v1/'+name.slice(4).toLowerCase()+'/',me=newCode()+newCode(),out=base+(host?'h':'g');let mine={},H=[],dead=false,up=false,rp=null,rid='',last=0,seen=0,seq=Date.now(),q=0,live=0;
+ const base='krucze21/v1/'+name.slice(4).toLowerCase()+'/',me=newCode()+newCode(),out=base+(host?'h':'g');let mine={},H=[],dead=false,up=false,rp=null,rid='',last=0,seen=0,mqAt=0,seq=Date.now(),q=0,live=0;
  const list=()=>[{peer:me,sameTab:true,isMe:true,kind:'viewer',presence:mine},...(rp&&live?[{peer:rid,sameTab:false,isMe:false,kind:'viewer',presence:rp}]:[])];
  const fire=()=>{if(!dead)H.forEach(h=>h({peers:list()}))},raw=m=>{const s=JSON.stringify(Object.assign({i:me,n:++seq},m));C.forEach(c=>c.pub(out,s))},send=()=>{if(!q)q=setTimeout(()=>{q=0;if(!dead)raw({p:mine})},40)};
  const g={peers:list,onPeers(h){H.push(h);setTimeout(fire,0)},presence(p){for(const k in p)p[k]===null?delete mine[k]:mine[k]=p[k];send();return Promise.resolve()},leave(){raw({bye:1});dead=true;clearInterval(tm);H=[];C.forEach(c=>c.close());return Promise.resolve()}};
@@ -1067,7 +1074,7 @@ const webRoom={peers:()=>[],presence:()=>Promise.resolve(),onPeers(){},onConnect
  const onMsg=m=>{if(dead||!m||typeof m.i!=='string'||m.i===me||!(m.n>0))return;if(!rid){if(host&&!(m.p&&m.p.role==='g'))return;rid=m.i}if(m.i!==rid||m.n<=last)return;last=m.n;seen=Date.now();
   if(m.bye){live=0;rp=null;fire();if(NT.g===g&&NT.peer)gone();else rid='';return}if(!m.p||typeof m.p!=='object')return;rp=m.p;live=1;if(!host&&!up){up=true;ok(g)}fire()};
  const onUp=()=>{if(host&&!up){up=true;ok(g)}if(!host&&!up)raw({p:{}});else send()};
- const C=MQ.map(u=>mqtt(u,base+(host?'g':'h'),onUp,onMsg));
+ const C=MQ.map(u=>mqtt(u,base+(host?'g':'h'),onUp,m=>{mqAt=Date.now();onMsg(m)}));C.push(relay(name.slice(4).toLowerCase(),host?'h':'g',()=>Date.now()-mqAt<5000,onUp,onMsg));
  const tm=setInterval(()=>{if(!host&&!up)raw({p:{}});else send();if(live&&Date.now()-seen>9000){live=0;fire()}},2000);
  setTimeout(()=>stop(new Error('timeout')),14000)})};
 const tableUrl=c=>location.origin+location.pathname+'#stol-'+c;
