@@ -272,7 +272,7 @@ function beginTurn(){
  if(!tut&&S.mode==='bot'&&S.turn===0){const g=gen;setTimeout(()=>{if(g===gen&&!tut&&S.phase==='play'&&S.turn===0&&$('coach').hidden)coach()},S.log.length<2?2100:300)}
  S.left=TL();sel=-1;
  if(S.mode==='duo')S.phase='curtain';else S.phase='play';
- render();if(S.phase==='play'&&S.turn===1)botSoon(1100)}
+ render();if(S.mode==='bot'&&S.phase==='play'&&S.turn===1)botSoon(1100)}
 function say(i,t,big,d){if(NT.role==='h'){NT.ev.push({q:++NT.eq,i:1-i,t,b:!!big,d:d?d.id:''});if(NT.ev.length>6)NT.ev.shift()}const m=nm(i)+': '+t;S.news.push(m);(S.log=S.log||[]).push(m);if(S.news.length>8)S.news.shift();
  if(big||i!==view()){const p=$('pop');p.innerHTML=(d?`<div class="s" style="--k:${INK[d.k]}">${face(d)}${d.name}</div>`.replace('"s"',d.k==='cur'?'"s cur"':'"s"'):'')+nm(i)+(d&&t===d.name?'':`<em>${t}</em>`);p.classList.remove('on');void p.offsetWidth;p.classList.add('on')}}
 function why(i,id){
@@ -352,7 +352,7 @@ function botPick(){
   g+=noise();if(g>best){best=g;bi=x}});
  return{bi,draw:now.dr+noise()>now.st}}
 let combo=0;
-function botSoon(ms){const g=gen;setTimeout(()=>{if(g===gen&&S.phase==='play'&&S.turn===1)botStep()},ms)}
+function botSoon(ms){const g=gen;setTimeout(()=>{if(g===gen&&S.mode==='bot'&&S.phase==='play'&&S.turn===1)botStep()},ms)}
 function botStep(){
  if(paused())return botSoon(400);
  if(!combo&&cheat())return botSoon(3200);
