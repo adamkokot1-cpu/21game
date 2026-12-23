@@ -71,6 +71,8 @@ button.gh{background:#1a0f0ed9;color:var(--bone);border:1px solid #4d2e28}
 .note small{font-weight:600;color:#6e4a33}#sheet .note p{color:#2a1410;font:600 27px/1.12 Caveat,"Segoe Print",cursive;margin:6px 0}.note i{display:block;text-align:right;font:600 30px/1 Caveat,cursive}
 .pk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.pk .s{width:auto;height:auto;min-height:196px;margin:0!important;padding:10px 6px;gap:6px;font-size:21px}.pk .s b{flex:none;height:50px}.pk em{font:600 13.500px/1.2 Barlow,sans-serif;color:#3a2018;flex:1}
 /* online */
+.jn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}#jc{font:700 24px/1 Barlow,sans-serif;letter-spacing:4px;text-transform:uppercase;min-height:48px;width:100%;background:#0c0606;color:#fff1dc;border:1px solid #6b4338;border-radius:4px;padding:0 12px}#sheet .code{font:700 56px/1 Barlow,sans-serif;letter-spacing:7px;padding-left:7px;color:#ffe9cf;text-shadow:0 0 22px #d3180f}
+
 #f-net label{display:grid;gap:5px;font-weight:600;font-size:15px;color:#c9b59d}#nick{font:600 17px/1 Barlow,sans-serif;min-height:46px;background:#0c0606;color:#fff1dc;border:1px solid #6b4338;border-radius:4px;padding:0 12px;width:100%}#nick:focus-visible{outline:2px solid #ff6a52}#nls{display:grid;gap:8px}#nls .tbl{width:100%;border-color:#d3452f;color:#ffe9cf}
 #emo{display:flex;gap:6px;justify-content:center;padding:0 12px;flex-wrap:nowrap}#emo button{min-height:36px;padding:0 9px;font-size:14px;background:#1a0f0ed9;color:#d9c5ab;border:1px solid #4d2e28}#emo .sn{background:#7d130c}
 /* dodatki */
@@ -441,6 +443,7 @@ function fold(k){
  if(sec){thud(70,.35);hiss(.22,1900,700,.12,1.5)}if(sec==='net'&&!netOn){netOn=true;netInit()}$('menu').classList.toggle('has',!!sec);if(X)X.look(sec)}
 function enter(){const m=$('menu');m.classList.remove('in');void m.offsetWidth;m.classList.add('in');document.querySelectorAll('.sec').forEach((e,i)=>e.style.animationDelay=.25+i*.09+'s');setTimeout(()=>m.classList.remove('in'),1500)}
 function film(){
+ if(invite){$('gate').classList.add('go2');drone();done();setTimeout(goInvite,700);return}
  filmT.forEach(clearTimeout);const c=$('cap'),cap=t=>{c.textContent=t;c.classList.remove('on');void c.offsetWidth;c.classList.add('on')};
  $('gate').classList.add('go2');$('film').hidden=false;$('menu').style.visibility='hidden';drone();if(X)X.film(true);
  hiss(.7,4200,2200,.3,1);
@@ -1040,35 +1043,61 @@ const EMO=['Kra!','Boisz się?','Dobrze grasz.','Szybciej!'];
 const cleanT=(t,n=60)=>String(t??'').replace(/[<>&"'`]/g,'').slice(0,n),num=(x,a=0,b=99)=>{x=Number(x);return Number.isFinite(x)?Math.max(a,Math.min(b,x)):a};
 try{NT.nick=cleanT(localStorage.getItem('krucze21-nick')||'',12)}catch(e){}
 const myNick=()=>cleanT($('nick').value.trim(),12)||'Gracz';
+/* online poza Claude: bezpośrednie połączenie dwóch telefonów (PeerJS) */
+const WEB=!window.claude,AZ='ABCDEFGHJKMNPQRSTUVWXYZ23456789',newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>AZ[b%AZ.length]).join(''),fixCode=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
+let invite=WEB&&/^#stol-[A-Za-z0-9]{6}$/.test(location.hash)?fixCode(location.hash.slice(6)):'';
+const loadPeer=()=>new Promise((ok,no)=>{if(window.Peer)return ok();const s=document.createElement('script');s.src='peerjs.min.js';s.onload=()=>ok();s.onerror=no;document.head.append(s)});
+const webRoom={peers:()=>[],presence:()=>Promise.resolve(),onPeers(){},onConnection(){},join:(name,host)=>new Promise((ok,no)=>{
+ const pid='krucze21-'+name.slice(4).toLowerCase(),peer=host?new Peer(pid,window.__peerOpt):new Peer(window.__peerOpt);let mine={},H=[],dead=false,up=false,conn=null,seen=0,rp=null,rid='',tm=0;
+ const list=()=>[{peer:peer.id||'',sameTab:true,isMe:true,kind:'viewer',presence:mine},...(rp&&conn?[{peer:rid,sameTab:false,isMe:false,kind:'viewer',presence:rp}]:[])];
+ const fire=()=>{if(!dead)H.forEach(h=>h({peers:list()}))},send=m=>{try{if(conn&&conn.open)conn.send(JSON.stringify(m))}catch(e){}};
+ const g={peers:list,onPeers(h){H.push(h);setTimeout(fire,0)},presence(p){for(const k in p)p[k]===null?delete mine[k]:mine[k]=p[k];send({p:mine});return Promise.resolve()},leave(){send({bye:1});dead=true;clearInterval(tm);H=[];setTimeout(()=>peer.destroy(),300);return Promise.resolve()}};
+ const lost=c=>{if(dead||c!==conn)return;conn=null;fire();if(!host)setTimeout(dial,1500)};
+ const wire=c=>{c.on('data',t=>{if(dead||c!==conn)return;seen=Date.now();let m;try{m=JSON.parse(t)}catch(e){return}if(!m||typeof m!=='object')return;if(m.bye){conn=null;rp=null;fire();if(NT.g===g&&NT.peer)gone();return}if(m.p&&typeof m.p==='object'){rp=m.p;fire()}});c.on('close',()=>lost(c));c.on('error',()=>lost(c))};
+ const opened=c=>{conn=c;rid=c.peer;seen=Date.now();send({p:mine})};
+ const dial=()=>{if(dead||conn)return;if(peer.disconnected&&!peer.destroyed){try{peer.reconnect()}catch(e){}return setTimeout(dial,1500)}const c=peer.connect(pid,{reliable:true});const to=setTimeout(()=>{if(!c.open&&!dead){c.close();up?dial():no(new Error('timeout'))}},9000);c.on('open',()=>{clearTimeout(to);if(dead)return c.close();opened(c);if(!up){up=true;ok(g)}});wire(c)};
+ tm=setInterval(()=>{if(!conn)return;send({k:1});if(Date.now()-seen>9000){const c=conn;try{c.close()}catch(e){}lost(c)}},2500);
+ setTimeout(()=>{if(!up&&!dead){dead=true;clearInterval(tm);peer.destroy();no(new Error('timeout'))}},20000);
+ peer.on('open',()=>{if(host){if(!up){up=true;ok(g)}}else if(!up)dial()});
+ if(host)peer.on('connection',c=>{c.on('open',()=>{if(dead||(rid&&c.peer!==rid)){c.send(JSON.stringify({full:1}));return setTimeout(()=>c.close(),400)}const old=conn;opened(c);if(old&&old!==c)try{old.close()}catch(e){}fire()});wire(c)});
+ peer.on('disconnected',()=>{if(!dead)setTimeout(()=>{try{if(!dead&&!peer.destroyed)peer.reconnect()}catch(e){}},1000)});
+ peer.on('error',e=>{if(!up){dead=true;clearInterval(tm);peer.destroy();no(e)}else if(e.type==='peer-unavailable'&&!host&&!dead)setTimeout(dial,2000)})})};
+const tableUrl=c=>location.origin+location.pathname+'#stol-'+c;
+function hostSheet(c){
+ sheet(`<h2>Stół otwarty</h2><p>Podaj znajomemu ten kod albo wyślij link:</p><p class="code">${c}</p><button class="go big" id="shr">${navigator.share?'Wyślij link':'Skopiuj link'}</button><p id="shi">Czekamy na drugą osobę. Nie zamykaj gry.</p><button class="gh" id="nx0">Anuluj</button>`);
+ $('nx0').onclick=()=>{netReset();toLobby()};
+ $('shr').onclick=async()=>{const u=tableUrl(c);try{if(navigator.share)await navigator.share({title:'Krucze 21',text:'Siadaj do stołu. Kod: '+c,url:u});else{await navigator.clipboard.writeText(u);$('shi').textContent='Link skopiowany. Czekamy na drugą osobę.'}}catch(e){if(e.name!=='AbortError')$('shi').textContent=u}}}
+function goInvite(){if(!invite)return;const c=invite;invite='';history.replaceState(null,'',location.pathname);if(sec!=='net')fold('net');const t0=Date.now(),w=()=>NT.st==='on'?netJoin(c):Date.now()-t0<15000&&NT.st!=='none'&&setTimeout(w,200);w()}
 async function netInit(){
+ if(WEB){NT.st='wait';netUI();try{await loadPeer();NT.room=webRoom;NT.st='on'}catch(e){NT.st='none';netOn=false}return netUI()}
  NT.st='wait';netUI();let r=null;try{r=window.claude&&claude.use?await claude.use('room'):null}catch(e){}
  if(!r){NT.st='none';return netUI()}
  NT.room=r;NT.st='on';const dead=()=>{NT.st='none';NT.room=null;netUI()};r.onPeers(()=>netUI(),dead);r.onConnection(()=>netUI(),dead)}
 const tables=()=>{if(!NT.room)return[];return NT.room.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&p.presence&&typeof p.presence.open==='string'&&/^[a-z0-9]{6}$/.test(p.presence.open)).slice(0,8).map(p=>({c:p.presence.open,n:cleanT(p.presence.nick,12)||'Gracz'}))};
 let netH='';
 function netUI(){
- const t=tables(),h=NT.st==='on'?(t.length?'<p>Otwarte stoły:</p>'+t.map(x=>`<button class="gh tbl" data-c="${x.c}">Dosiądź się: ${x.n}</button>`).join(''):'<p>Nikt teraz nie czeka. Otwórz stół, a druga osoba zobaczy go tutaj.</p>'):NT.st==='none'?!window.claude?'<p>Tryb online działa na razie tylko w wersji gry w Claude. Tutaj możecie zagrać we dwoje na jednym telefonie: Pojedynek.</p>':'<p>Tu nie da się połączyć. Obie osoby muszą być zalogowane w Claude, a druga musi dostać zaproszenie do tej gry na swoje konto. Zwykły link publiczny nie wystarczy.</p>':'<p>Łączę…</p>';
+ const t=tables(),h=WEB&&NT.st==='on'?'<p>Masz kod od znajomego? Wpisz go tutaj.</p><div class="jn"><input id="jc" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="KOD" aria-label="Kod stołu"><button class="gh" id="jb">Dosiądź się</button></div><p>Nie masz kodu? Otwórz własny stół.</p>':NT.st==='on'?(t.length?'<p>Otwarte stoły:</p>'+t.map(x=>`<button class="gh tbl" data-c="${x.c}">Dosiądź się: ${x.n}</button>`).join(''):'<p>Nikt teraz nie czeka. Otwórz stół, a druga osoba zobaczy go tutaj.</p>'):NT.st==='none'?WEB?'<p>Nie udało się włączyć trybu online. Sprawdź internet i otwórz tę zakładkę jeszcze raz.</p>':'<p>Tu nie da się połączyć. Obie osoby muszą być zalogowane w Claude, a druga musi dostać zaproszenie do tej gry na swoje konto. Zwykły link publiczny nie wystarczy.</p>':'<p>Łączę…</p>';
  if(h!==netH){netH=h;$('nls').innerHTML=h}$('nop').disabled=NT.st!=='on';$('nop').hidden=NT.st==='none';$('b-net').querySelector('small').textContent=t.length?'Ktoś czeka przy stole':'Dwa telefony, jeden stół'}
 $('nick').value=NT.nick;$('nick').oninput=()=>{try{localStorage.setItem('krucze21-nick',myNick())}catch(e){}};
-$('nls').onclick=e=>{const b=e.target.closest('[data-c]');if(b)netJoin(b.dataset.c)};
+$('nls').onclick=e=>{const b=e.target.closest('[data-c]');if(b)netJoin(b.dataset.c);if(e.target.id==='jb'){const c=fixCode($('jc').value);if(c.length===6)netJoin(c);else $('jc').focus()}};
 function netReset(){clearTimeout(NT.left);NT.left=0;if(NT.g)NT.g.leave().catch(()=>{});if(NT.room)NT.room.presence({open:null}).catch(()=>{});Object.assign(NT,{g:null,role:'',peer:'',seq:0,ack:0,wait:0,v:0,ev:[],eq:0,seen:0,em:0,oem:0,opp:'Rywal'});$('emo').hidden=true}
 const wsheet=(h,p)=>{sheet(`<h2>${h}</h2><p>${p}</p><button class="gh" id="nx0">Anuluj</button>`);$('nx0').onclick=()=>{netReset();toLobby()}};
 function gone(){if(!NT.role)return;const n=NT.opp;netReset();gen++;sheet(`<h2>${n} odchodzi</h2><p>Krzesło naprzeciwko jest puste.</p><button class="go big" id="nx1">Wróć do lobby</button>`);$('nx1').onclick=toLobby}
 $('nop').onclick=async()=>{
- drone();netReset();const c=Math.random().toString(36).slice(2,8).padEnd(6,'x');wsheet('Stół otwarty','Czekamy na drugą osobę. Niech wejdzie w Online i dosiądzie się do twojego stołu.');
- try{const g=await NT.room.join('k21-'+c);NT.g=g;NT.role='h';await NT.room.presence({open:c,nick:myNick()});
+ drone();netReset();const c=WEB?newCode():Math.random().toString(36).slice(2,8).padEnd(6,'x');if(WEB)wsheet('Otwieram stół…','Kruk zapala świece.');else wsheet('Stół otwarty','Czekamy na drugą osobę. Niech wejdzie w Online i dosiądzie się do twojego stołu.');
+ try{const g=await NT.room.join('k21-'+c,true);if(WEB&&$('sheet').hidden){g.leave();return}NT.g=g;NT.role='h';if(WEB)hostSheet(c);await NT.room.presence({open:c,nick:myNick()});
   g.onPeers(ch=>{if(NT.g!==g)return;
    if(!NT.peer){const p=ch.peers.find(p=>!p.sameTab&&p.presence.role==='g');if(p){NT.peer=p.peer;NT.opp=cleanT(p.presence.nick,12)||'Rywal';NT.ack=0;NT.room.presence({open:null}).catch(()=>{});$('sheet').hidden=true;$('menu').style.visibility='';thud(60,.8);newGame('net')}return}
    const p=ch.peers.find(p=>p.peer===NT.peer);watchP(p);if(p){emoIn(p.presence.e);hostAct(p.presence.a)}},()=>gone())}
  catch(e){netReset();sheet('<h2>Nie udało się</h2><p>Nie można teraz otworzyć stołu. Spróbuj za chwilę.</p><button class="gh" id="nx1">Wróć</button>');$('nx1').onclick=toLobby}};
-function watchP(p){if(p){clearTimeout(NT.left);NT.left=0}else if(!NT.left)NT.left=setTimeout(gone,12000)}
+function watchP(p){if(p){clearTimeout(NT.left);NT.left=0}else if(!NT.left)NT.left=setTimeout(gone,WEB?30000:12000)}
 async function netJoin(c){
- drone();netReset();wsheet('Siadasz…','Kruk przesuwa krzesło.');const to=setTimeout(()=>{if(NT.role==='g'&&S.mode!=='net'){netReset();sheet('<h2>Stół zajęty</h2><p>Ktoś był szybszy albo gospodarz wyszedł.</p><button class="gh" id="nx1">Wróć</button>');$('nx1').onclick=toLobby}},12000);
- try{const g=await NT.room.join('k21-'+c);NT.g=g;NT.role='g';await g.presence({role:'g',nick:myNick()});
+ drone();netReset();wsheet('Siadasz…','Kruk przesuwa krzesło.');const to=setTimeout(()=>{if(NT.role==='g'&&S.mode!=='net'){netReset();sheet('<h2>Stół zajęty</h2><p>Ktoś był szybszy albo gospodarz wyszedł.</p><button class="gh" id="nx1">Wróć</button>');$('nx1').onclick=toLobby}},WEB?25000:12000);
+ try{const g=await NT.room.join('k21-'+c);NT.g=g;NT.role='g';if(WEB&&$('sheet').hidden){g.leave();return}await g.presence({role:'g',nick:myNick()});
   g.onPeers(ch=>{if(NT.g!==g)return;const me=ch.peers.find(p=>p.sameTab);if(me)NT.me=me.peer;
    const h=ch.peers.find(p=>!p.sameTab&&p.presence.role==='h'&&p.presence.to===NT.me&&(!NT.peer||p.peer===NT.peer));
    if(NT.peer)watchP(ch.peers.find(p=>p.peer===NT.peer));if(!h)return;if(!NT.peer){NT.peer=h.peer;NT.opp=cleanT(h.presence.nick,12)||'Rywal';clearTimeout(to)}emoIn(h.presence.e);guestIn(h.presence.s)},()=>gone())}
- catch(e){clearTimeout(to);netReset();toLobby()}}
+ catch(e){clearTimeout(to);netReset();if(!WEB)return toLobby();sheet('<h2>Nie ma takiego stołu</h2><p>Sprawdź kod i czy druga osoba nadal czeka z otwartą grą.</p><button class="go big" id="nx1">Wróć</button>');$('nx1').onclick=toLobby}}
 /* gospodarz */
 function hostAct(a){
  if(!a||num(a.n,0,1e9)<=NT.ack||S.mode!=='net')return;NT.ack=num(a.n,0,1e9);
